@@ -1,6 +1,6 @@
 # PredictionUpdater
 
-UC11 scheduler — the alerting half of the Multi Provider Forecast Aggregation & Alerting Platform.
+UC11 scheduler — the alerting half of the Forecast Aggregation & Alerting Platform AI Remastered.
 A **run-once job**: one process start = one cleanup → poll → store → notify cycle, then exit. An external scheduler (cron / k8s CronJob / cloud scheduler) decides the interval.
 
 Separate from `WeatherUserActions`. **They never call each other** — the only shared thing is

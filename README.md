@@ -1,4 +1,4 @@
-# Multi Provider Forecast Aggregation & Alerting Platform
+# Forecast Aggregation & Alerting Platform AI Remastered
 
 A platform that **aggregates** weather forecasts from multiple partner providers, lets users track
 multiple cities, surfaces the best-rated forecast per city, and **alerts** subscribers by email about
@@ -175,7 +175,7 @@ requirements/              Use-case analysis, ER diagram, sequence/activity diag
 
 The app ran on **DigitalOcean Kubernetes** in the `weather` namespace, deployed by the
 [CI/CD pipeline](.github/workflows/ci-cd-pipeline.yml) on every push to `main`. That cluster has
-since been removed (see the [demo videos](#multi-provider-forecast-aggregation--alerting-platform) above); the manifests
+since been removed (see the [demo videos](#forecast-aggregation--alerting-platform-ai-remastered) above); the manifests
 and pipeline are kept, so the app can be redeployed to any Kubernetes cluster.
 
 ```
