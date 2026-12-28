@@ -1,7 +1,7 @@
 # PredictionUpdater
 
-UC11 scheduler. A **run-once job**: one process start = one poll → store → notify cycle, then
-exit. An external scheduler (cron / k8s CronJob / cloud scheduler) decides the interval.
+UC11 scheduler — the alerting half of the Multi Provider Forecast Aggregation & Alerting Platform.
+A **run-once job**: one process start = one cleanup → poll → store → notify cycle, then exit. An external scheduler (cron / k8s CronJob / cloud scheduler) decides the interval.
 
 Separate from `WeatherUserActions`. **They never call each other** — the only shared thing is
 the SQL Server database, whose schema is owned by `WeatherUserActions`' EF Core migrations.
@@ -10,6 +10,7 @@ the SQL Server database, whose schema is owned by `WeatherUserActions`' EF Core 
 
 | UC11 | Code |
 |---|---|
+| — delete forecasts older than 7 days (ratings are kept, `ForecastId` set to NULL) | `pipeline/cleanup.ts` + `forecastsRepository.ts` |
 | 2–3 read distinct (city, service) from `UserCitySite` | `repositories/selectionsRepository.ts` |
 | 4–6 fetch each provider, validate | `pipeline/poll.ts` + `providers/*` |
 | 7 (A4/A5) insert new / update changed / skip duplicate | `pipeline/store.ts` + `forecastsRepository.ts` |
@@ -55,7 +56,8 @@ npm run db:pull                 # prisma db pull + generate  (keeps the @map nam
 # or, offline:
 npm run db:generate
 
-npm test                        # provider tests need no DB; the repo tests use Testcontainers
+npm test                        # provider tests need no DB; repo + cycle tests use Testcontainers
+                                # (Docker must be running; add --no-file-parallelism if containers time out)
 npm run dev                     # one cycle against the assembled connection
 ```
 
@@ -70,14 +72,27 @@ client does not use a URL - it connects through `@prisma/adapter-mssql` with the
 - Schedule the process however you like; there is no internal timer.
 - Exit code `1` = every attempted service failed (E1) — wire the scheduler to alert on it.
 - Give it a **dedicated SQL login**: `SELECT` on `Users`, `Cities`, `ForecastingServices`,
-  `CitySites`, `UserCitySites`, `UserServices`; `SELECT/INSERT/UPDATE` on `Forecasts` and
-  `Notifications`. (Tests use the Testcontainers admin login, not this one.)
+  `CitySites`, `UserCitySites`, `UserServices`; `SELECT/INSERT/UPDATE/DELETE` on `Forecasts`
+  (old-forecast cleanup) and `SELECT/INSERT/UPDATE` on `Notifications`. (Tests use the Testcontainers admin login, not this one.)
 
 ## When the .NET schema changes
 
 Re-run `npm run db:pull` and `npm test` before deploying. A migration that renames or drops a
 column this job uses (`Forecasts`, `Notifications`, `CitySites`, …) will otherwise fail at runtime.
 
-## Still TODO
+## Tests
 
-- DB-backed pipeline tests (`store`, `notify`) via `@testcontainers/mssqlserver`.
+| Folder | What it checks | DB |
+|---|---|---|
+| `test/providers` | Each adapter turns a realistic fake payload into `NormalizedForecast[]` | none |
+| `test/repositories` | Selections, forecast cleanup, notification queries — on the exact rows written | Testcontainers |
+| `test/pipeline/cleanup.test.ts`, `notify.test.ts` | 7-day retention cutoff; local-time formatting in alert emails | none |
+| `test/pipeline/runCycle.integration.test.ts` | One full `runCycle` with fake providers + a recording email sender | Testcontainers |
+
+`runCycle.integration.test.ts` seeds two cities, two services and four users, then covers:
+
+1. **New calm forecasts** → stored in `Forecasts`, no notifications, no emails.
+2. **Updated forecasts** → same row updated in place (same id, newer `RetrievedAt`).
+3. **New dangerous forecast** → stored with `Danger = true`, one `Notification` per subscribed user,
+   and an email sent **only** to users who picked that (city, service) — not to the others.
+4. **Calm forecast becomes dangerous on update** → same as 3, for the updated row.

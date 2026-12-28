@@ -1,6 +1,8 @@
-# Weather Forecasts AI — Remastered
+# Multi Provider Forecast Aggregation & Alerting Platform
 
-A weather-aggregation platform that lets users track multiple cities across several partner forecasting APIs, surfaces the best-rated forecast per city, and proactively warns subscribers about life-threatening conditions. Also users can rate each forecasting partner's accuracy.Built as two independently
+A platform that **aggregates** weather forecasts from multiple partner providers, lets users track
+multiple cities, surfaces the best-rated forecast per city, and **alerts** subscribers by email about
+life-threatening conditions. Users can also rate each provider's accuracy. Built as two independently
 deployable backend services sharing one SQL Server database, plus a React frontend — built to run
 on Kubernetes behind HTTPS.
 
@@ -132,8 +134,13 @@ rather than trusting a client-decoded JWT.
 - **Async work doesn't block requests.** Analytics report generation (DB query → statistics →
   charts → PDF → email) can take tens of seconds, so the controller returns `202 Accepted`
   immediately and a background worker (`AnalyticsReportWorker`) drives the job to completion.
-- **~320 automated tests** across all three parts (~150 xUnit tests in `WeatherUserActions.Tests`,
-  ~35 Vitest tests in `PredictionUpdater`, ~135 Vitest + React Testing Library tests in
+- **The alerting pipeline is tested end to end.** `PredictionUpdater`'s integration tests run a
+  whole cycle (fake providers + real SQL Server + a recording email sender) and check that new
+  forecasts are stored, changed ones are updated in place, and a dangerous forecast — new, or a
+  calm one that turns dangerous — is logged in `Notifications` and emailed **only** to the users
+  subscribed to that (city, service) pair.
+- **~340 automated tests** across all three parts (~155 xUnit tests in `WeatherUserActions.Tests`,
+  ~45 Vitest tests in `PredictionUpdater`, ~140 Vitest + React Testing Library tests in
   `WeatherAppUserInterface`), run in CI on every push/PR.
 - **CI/CD only builds and deploys what changed** — a path-filtered GitHub Actions pipeline
   ([`ci-cd-pipeline.yml`](.github/workflows/ci-cd-pipeline.yml)) runs each part's
@@ -153,8 +160,9 @@ backend/
     WeatherUserActions.Tests/   xUnit: controller-logic, repository (real DB), full HTTP journeys
   PredictionUpdater/      Node/TS scheduler job — poll, store, notify (see its own README for detail)
     src/providers/              One adapter per partner weather API, normalized to one shape
-    src/pipeline/                Poll → store → notify, orchestrating the repositories
-    test/                       Vitest: provider unit tests + Testcontainers repository tests
+    src/pipeline/               Cleanup → poll → store → notify, orchestrating the repositories
+    test/                       Vitest: provider unit tests, Testcontainers repository tests,
+                                and full-cycle integration tests (store, update, alert emails)
 frontend/
   WeatherAppUserInterface/  React + Vite frontend — auth screens, routing guards, profile sync
     src/auth/                   Auth context/hooks/components, plus their Vitest + RTL tests
@@ -167,7 +175,7 @@ requirements/              Use-case analysis, ER diagram, sequence/activity diag
 
 The app ran on **DigitalOcean Kubernetes** in the `weather` namespace, deployed by the
 [CI/CD pipeline](.github/workflows/ci-cd-pipeline.yml) on every push to `main`. That cluster has
-since been removed (see the [demo videos](#weather-forecasts-ai--remastered) above); the manifests
+since been removed (see the [demo videos](#multi-provider-forecast-aggregation--alerting-platform) above); the manifests
 and pipeline are kept, so the app can be redeployed to any Kubernetes cluster.
 
 ```
